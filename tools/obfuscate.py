@@ -167,15 +167,13 @@ def normalize_tigress_output(c_source):
 
 
 def _make_c_source(expression, variables):
-    parameters = ", ".join(
-        f"unsigned long long {name}" for name in variables
-    ) or "void"
+    parameters = ", ".join(f"unsigned int {name}" for name in variables) or "void"
     return (
-        f"unsigned long long obfuscate({parameters}) {{\n"
-        f"  return (unsigned long long)({expression});\n"
+        f"unsigned int obfuscate({parameters}) {{\n"
+        f"  return (unsigned int)({expression});\n"
         "}\n"
+        "int main(void) { return 0; }\n"
     )
-
 
 def _run_tigress(executable, expression, variables):
     with tempfile.TemporaryDirectory(prefix="obfuscate-") as directory:
