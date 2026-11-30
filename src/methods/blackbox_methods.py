@@ -3,32 +3,53 @@ from src.sampling import to_env
 from src.methods.blackbox_llm import SYSTEM, build_prompt, parse_candidate, signed
 
 
-def run_single(ask, n, bits, pairs, system=SYSTEM, output_mode="plain", demo_pairs=None):
+def _ask_and_parse(ask, prompt, n, bits, system, output_mode, call_and_parse):
+    if call_and_parse is not None:
+        return call_and_parse(
+            ask,
+            prompt,
+            n,
+            bits,
+            system=system,
+            output_mode=output_mode,
+        )
+    raw = ask(prompt, system=system)
+    cand, reason = parse_candidate(raw, n, bits, output_mode=output_mode)
+    return cand, raw, reason
+
+
+def run_single(ask, n, bits, pairs, system=SYSTEM, output_mode="plain",
+               demo_pairs=None, prompt_builder=None, call_and_parse=None):
     """Protocole de base : un seul prompt, sans feedback.
     Retourne (candidat, tours, historique, raison)."""
-    raw = ask(build_prompt(n, bits, pairs, demo_pairs=demo_pairs), system=system)
-    cand, reason = parse_candidate(raw, n, bits, output_mode=output_mode)
+    prompt_builder = prompt_builder or build_prompt
+    prompt = prompt_builder(n, bits, pairs, demo_pairs=demo_pairs)
+    cand, raw, reason = _ask_and_parse(
+        ask, prompt, n, bits, system, output_mode, call_and_parse,
+    )
     history = [{"round": 1, "raw": raw, "cand": cand, "reason": reason}]
     return cand, 1, history, reason
 
 
 def run_agent(ask, n, bits, pairs, max_rounds=3, system=SYSTEM, output_mode="plain",
-              demo_pairs=None):
+              demo_pairs=None, prompt_builder=None, call_and_parse=None):
     """Boucle : le LLM propose, Python vérifie sur les exemples d'entraînement et renvoie les erreurs.
     Retourne (candidat, tours, historique, raison)."""
     feedback = ""
     history = []
     cand = ""
     reason = "non exécuté"
+    prompt_builder = prompt_builder or build_prompt
 
     for rnd in range(1, max_rounds + 1):
-        prompt = build_prompt(n, bits, pairs, demo_pairs=demo_pairs)
+        prompt = prompt_builder(n, bits, pairs, demo_pairs=demo_pairs)
         if feedback:
             prompt += ("\n\nYour previous attempt was rejected.\n" + feedback +
                        "\nPropose a corrected expression.")
 
-        raw = ask(prompt, system=system)
-        cand, reason = parse_candidate(raw, n, bits, output_mode=output_mode)
+        cand, raw, reason = _ask_and_parse(
+            ask, prompt, n, bits, system, output_mode, call_and_parse,
+        )
         entry = {"round": rnd, "raw": raw, "cand": cand, "reason": reason}
         history.append(entry)
 
