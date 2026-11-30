@@ -161,7 +161,7 @@ def normalize_tigress_output(c_source):
         else:
             normalized.append(token)
 
-    expression = " ".join(normalized)
+    expression = ast.unparse(ast.parse(" ".join(normalized), mode="eval"))
     _validate_expression(expression)
     return expression
 
