@@ -275,6 +275,11 @@ def main(argv=None):
     parser.add_argument("input", type=Path, help="fichier d'expressions, une par ligne")
     parser.add_argument("-o", "--output", type=Path, help="chemin du fichier de sortie")
     parser.add_argument("--force", action="store_true", help="autoriser l'écrasement")
+    parser.add_argument(
+        "--skip-z3",
+        action="store_true",
+        help="ignorer la preuve d'équivalence Z3 (les résultats ne sont pas vérifiés)",
+    )
     args = parser.parse_args(argv)
 
     input_path = args.input
@@ -300,7 +305,8 @@ def main(argv=None):
         try:
             variables = get_variables(target)
             _validate_expression(target)
-            _proof(target, target, _n_vars(variables))
+            if not args.skip_z3:
+                _proof(target, target, _n_vars(variables))
         except (SyntaxError, ValueError) as error:
             print(f"Ligne {line_number} : expression d'entrée invalide : {error}", file=sys.stderr)
             results.append("")
@@ -311,7 +317,8 @@ def main(argv=None):
             c_source = _run_tigress(tigress, target, variables)
             candidate = normalize_tigress_output(c_source)
             _validate_expression(candidate, set(variables))
-            _proof(candidate, target, _n_vars(variables))
+            if not args.skip_z3:
+                _proof(candidate, target, _n_vars(variables))
             results.append(candidate)
             succeeded += 1
         except (
