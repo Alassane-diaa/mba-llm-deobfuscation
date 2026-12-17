@@ -13,7 +13,7 @@ You receive input/output examples of an unknown function on unsigned bit-vectors
 Find a short expression that computes the same function.
 Rules:
 - Use only the variables given, written v0, v1, ...
-- Allowed operators: + - * & | ^ ~ , integer literals (decimal), parentheses.
+- Allowed operators: + - * & | ^ ~ << >> , integer literals (decimal), parentheses.
 - Inputs and outputs are shown as signed decimal integers, but they represent unsigned bit-vectors of the width given in the prompt.
 - Every arithmetic operation is modulo 2^width.
 - Bitwise operators act on the width-bit values.
