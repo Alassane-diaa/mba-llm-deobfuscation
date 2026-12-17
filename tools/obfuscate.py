@@ -20,7 +20,7 @@ _TOKEN_RE = re.compile(
     r"0[xX][0-9a-fA-F]+(?:[uU](?:ll|l)?|(?:ll|l)[uU]?)?|"
     r"0[bB][01]+(?:[uU](?:ll|l)?|(?:ll|l)[uU]?)?|"
     r"[0-9]+(?:[uU](?:ll|l)?|(?:ll|l)[uU]?)?|"
-    r"[A-Za-z_][A-Za-z_0-9]*|[()+\-*&|^~]",
+    r"[A-Za-z_][A-Za-z_0-9]*|<<|>>|[()+\-*&|^~]",
     re.IGNORECASE | re.DOTALL,
 )
 _TYPE_WORDS = {
@@ -30,8 +30,8 @@ _TYPE_WORDS = {
 }
 _BINARY_OPERATORS = {
     ast.Add, ast.Sub, ast.Mult, ast.BitAnd, ast.BitOr, ast.BitXor,
+    ast.LShift, ast.RShift,
 }
-_MASK = (1 << 32) - 1
 
 
 def get_variables(expression):
@@ -60,6 +60,11 @@ def _validate_expression(expression, allowed_variables=None):
         elif isinstance(node, ast.BinOp):
             if type(node.op) not in _BINARY_OPERATORS:
                 raise ValueError(f"opérateur non pris en charge : {type(node.op).__name__}")
+            if isinstance(node.op, (ast.LShift, ast.RShift)):
+                if not (isinstance(node.right, ast.Constant)
+                        and isinstance(node.right.value, int)
+                        and 0 <= node.right.value < 32):
+                    raise ValueError("décalage sans constante entre 0 et 31")            
         elif isinstance(node, ast.UnaryOp):
             if not isinstance(node.op, (ast.Invert, ast.USub)):
                 raise ValueError(f"opérateur unaire non pris en charge : {type(node.op).__name__}")
@@ -76,6 +81,8 @@ def _validate_expression(expression, allowed_variables=None):
                 ast.BitXor,
                 ast.Invert,
                 ast.USub,
+                ast.LShift,
+                ast.RShift,
             ),
         ):
             raise ValueError(f"syntaxe non prise en charge : {type(node).__name__}")
