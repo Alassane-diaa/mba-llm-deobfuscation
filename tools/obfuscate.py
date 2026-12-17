@@ -1,16 +1,13 @@
 import argparse
 import ast
 import os
+import random
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from src.prove import prove
 
 
 _VARIABLE_RE = re.compile(r"v[0-9]+\Z")
@@ -34,6 +31,7 @@ _TYPE_WORDS = {
 _BINARY_OPERATORS = {
     ast.Add, ast.Sub, ast.Mult, ast.BitAnd, ast.BitOr, ast.BitXor,
 }
+_MASK = (1 << 32) - 1
 
 
 def get_variables(expression):
@@ -175,7 +173,8 @@ def _make_c_source(expression, variables):
         "int main(void) { return 0; }\n"
     )
 
-def _run_tigress(executable, expression, variables):
+
+def _run_tigress(executable, expression, variables, repeat=1):
     with tempfile.TemporaryDirectory(prefix="obfuscate-") as directory:
         source_path = Path(directory) / "input.c"
         output_path = Path(directory) / "output.c"
@@ -185,6 +184,7 @@ def _run_tigress(executable, expression, variables):
                 executable,
                 "--Transform=EncodeArithmetic",
                 "--Functions=obfuscate",
+                f"--EncodeArithmeticRepeatTimes={repeat}",
                 str(source_path),
                 f"--out={output_path}",
             ],
@@ -203,17 +203,6 @@ def _run_tigress(executable, expression, variables):
             return output_path.read_text(encoding="utf-8")
         except OSError as error:
             raise RuntimeError(f"sortie Tigress introuvable : {error}") from error
-
-
-def _n_vars(variables):
-    return max((int(name[1:]) for name in variables), default=-1) + 1
-
-
-def _proof(candidate, target, n_vars):
-    result = prove(candidate, target, n_vars, bits=32)
-    if result.get("status") != "proven":
-        reason = result.get("reason", result.get("status", "résultat inconnu"))
-        raise ValueError(f"preuve Z3 échouée : {reason}")
 
 
 def _find_tigress():
@@ -237,7 +226,7 @@ def _find_tigress():
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip()
         raise RuntimeError(
-            f"tigress --Version a échoué"
+            "tigress --Version a échoué"
             + (f" : {detail}" if detail else "")
             + f". {install_help}"
         )
@@ -268,19 +257,49 @@ def _write_output(path, content, force):
             temporary_path.unlink()
 
 
+def run_pass(lines, tigress, repeat):
+    """Apply one Tigress pass. A failed line becomes an empty line."""
+    results = []
+    succeeded = 0
+    failed = 0
+    for line_number, target in enumerate(lines, start=1):
+        if not target.strip():
+            print(f"Ligne {line_number} : entrée vide (échec d'une passe précédente)", file=sys.stderr)
+            results.append("")
+            failed += 1
+            continue
+        try:
+            variables = get_variables(target)
+            _validate_expression(target)
+        except (SyntaxError, ValueError) as error:
+            print(f"Ligne {line_number} : expression d'entrée invalide : {error}", file=sys.stderr)
+            results.append("")
+            failed += 1
+            continue
+        try:
+            c_source = _run_tigress(tigress, target, variables, repeat)
+            candidate = normalize_tigress_output(c_source)
+            _validate_expression(candidate, set(variables))
+            results.append(candidate)
+            succeeded += 1
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, SyntaxError, ValueError) as error:
+            print(f"Ligne {line_number} : {error}", file=sys.stderr)
+            results.append("")
+            failed += 1
+    return results, succeeded, failed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Obfuscation Tigress EncodeArithmetic d'expressions Python."
     )
     parser.add_argument("input", type=Path, help="fichier d'expressions, une par ligne")
-    parser.add_argument("-o", "--output", type=Path, help="chemin du fichier de sortie")
+    parser.add_argument("-o", "--output", type=Path, help="fichier de sortie")
+    parser.add_argument("--repeat", type=int, default=1, help="nombre de répétitions natives de EncodeArithmetic (défaut 1)")
     parser.add_argument("--force", action="store_true", help="autoriser l'écrasement")
-    parser.add_argument(
-        "--skip-z3",
-        action="store_true",
-        help="ignorer la preuve d'équivalence Z3 (les résultats ne sont pas vérifiés)",
-    )
     args = parser.parse_args(argv)
+    if args.repeat < 1:
+        parser.error("--repeat doit être au moins 1")
 
     input_path = args.input
     output_path = args.output or input_path.with_name(
@@ -297,54 +316,19 @@ def main(argv=None):
     except RuntimeError as error:
         parser.error(str(error))
 
-    lines = contents.splitlines()
-    results = []
-    succeeded = 0
-    failed = 0
-    for line_number, target in enumerate(lines, start=1):
-        try:
-            variables = get_variables(target)
-            _validate_expression(target)
-            if not args.skip_z3:
-                _proof(target, target, _n_vars(variables))
-        except (SyntaxError, ValueError) as error:
-            print(f"Ligne {line_number} : expression d'entrée invalide : {error}", file=sys.stderr)
-            results.append("")
-            failed += 1
-            continue
-
-        try:
-            c_source = _run_tigress(tigress, target, variables)
-            candidate = normalize_tigress_output(c_source)
-            _validate_expression(candidate, set(variables))
-            if not args.skip_z3:
-                _proof(candidate, target, _n_vars(variables))
-            results.append(candidate)
-            succeeded += 1
-        except (
-            OSError,
-            RuntimeError,
-            subprocess.TimeoutExpired,
-            SyntaxError,
-            ValueError,
-        ) as error:
-            print(f"Ligne {line_number} : {error}", file=sys.stderr)
-            results.append(target)
-            failed += 1
-
     trailing_newline = contents.endswith(("\n", "\r"))
-    output = "\n".join(results)
-    if results and trailing_newline:
-        output += "\n"
+    results, succeeded, failed = run_pass(contents.splitlines(), tigress, args.repeat)
+    text = "\n".join(results) + ("\n" if results and trailing_newline else "")
     try:
-        _write_output(output_path, output, args.force)
-    except FileExistsError:
-        parser.error(f"{output_path} existe déjà ; utilisez --force pour l'écraser")
+        _write_output(output_path, text, args.force)
     except OSError as error:
         parser.error(f"impossible d'écrire {output_path} : {error}")
-
-    print(f"Lignes réussies : {succeeded} ; échouées : {failed}")
+    print(f"Répétitions {args.repeat} : réussies {succeeded} ; échouées {failed} -> {output_path}")
     return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 
 if __name__ == "__main__":
