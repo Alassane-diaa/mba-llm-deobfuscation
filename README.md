@@ -8,6 +8,6 @@ Exemple boîte noire : `python -m experiments.benchmark third_party/xyntia/datas
 
 Exemple boîte blanche : `python -m experiments.benchmark results/obfuscated.txt --mode whitebox --target third_party/xyntia/datasets/b2 --provider ollama --model codestral:22b --vars 2 --limit 10`
 
-Les résultats sont écrits dans `results/raw/` (un fichier JSONL par run). Les réponses des modèles sont mises en cache dans `results/cache/` : relancer la même expérience n'appelle pas le modèle.
+Les résultats sont écrits dans `results/raw/` (un fichier JSONL par run). Chaque expérience appelle le fournisseur configuré; les réponses ne sont pas mises en cache.
 
 Les jeux de données viennent de Xyntia (`github.com/binsec/xyntia`) et ne sont pas redistribués ici. Xyntia est sous licence LGPL-2.1.

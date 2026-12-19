@@ -4,7 +4,6 @@ import json
 import re
 import statistics
 import time
-import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -197,7 +196,6 @@ def run_experiment(args):
         system = None
         provider_shots = 0
 
-    cache_namespace = uuid.uuid4().hex
     max_output_tokens = args.max_output_tokens if args.output == "json" else None
     ask, tag = get_provider(
         args.provider,
@@ -205,7 +203,6 @@ def run_experiment(args):
         output_mode=args.output,
         max_output_tokens=max_output_tokens,
         shots=provider_shots,
-        cache_namespace=cache_namespace,
     )
 
     demo_functions = []

@@ -1,16 +1,10 @@
-import hashlib
-import json
 import os
 import sys
 import time
-from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
-
-CACHE = Path("results/cache")
-CACHE.mkdir(parents=True, exist_ok=True)
 
 MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "512"))
 
@@ -23,8 +17,7 @@ PRESETS = {
 }
 
 
-def _gemini(model, output_mode="plain", max_output_tokens=None, shots=0,
-            cache_namespace=None):
+def _gemini(model, output_mode="plain", max_output_tokens=None, shots=0):
     if model:
         raise SystemExit("Pour gemini, le modèle se règle dans .env (GEMINI_MODEL).")
     from src import llm  # module existant, non modifié
@@ -35,14 +28,13 @@ def _gemini(model, output_mode="plain", max_output_tokens=None, shots=0,
 
     def ask(prompt, system=None, retries=5):
         return llm.ask(prompt, system=system, retries=retries,
-                       max_tokens=max_output_tokens if output_mode == "json" else None,
-                       cache_namespace=cache_namespace)
+                       max_tokens=max_output_tokens if output_mode == "json" else None)
 
     return ask, tag
 
 
 def _openai_compat(name, model, output_mode="plain", max_output_tokens=None,
-                   shots=0, cache_namespace=None):
+                   shots=0):
     from openai import OpenAI, APIStatusError
 
     base, key_env, fixed_key = PRESETS[name]
@@ -58,13 +50,6 @@ def _openai_compat(name, model, output_mode="plain", max_output_tokens=None,
     tag += f"|shots={shots}"
 
     def ask(prompt, system=None, retries=5):
-        key = hashlib.sha256(
-            f"{cache_namespace}|{tag}\n{system}\n{prompt}".encode("utf-8")
-        ).hexdigest()
-        cache_file = CACHE / f"{key}.json"
-        if cache_file.exists():
-            return json.loads(cache_file.read_text(encoding="utf-8"))["text"]
-
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": prompt})
 
@@ -76,10 +61,7 @@ def _openai_compat(name, model, output_mode="plain", max_output_tokens=None,
                     temperature=0,
                     max_tokens=effective_max_tokens,
                 )
-                text = resp.choices[0].message.content or ""
-                cache_file.write_text(json.dumps({"text": text}, ensure_ascii=False),
-                                      encoding="utf-8")
-                return text
+                return resp.choices[0].message.content or ""
             except APIStatusError as e:
                 if e.status_code in (429, 500, 502, 503, 504) and attempt < retries - 1:
                     wait = 30 * (attempt + 1)
@@ -94,13 +76,12 @@ def _openai_compat(name, model, output_mode="plain", max_output_tokens=None,
 
 
 def get_provider(name, model=None, output_mode="plain", max_output_tokens=None,
-                 shots=0, cache_namespace=None):
+                 shots=0):
     """Retourne (ask, tag). Le tag identifie fournisseur, URL, modèle et limite de sortie."""
     if name == "gemini":
         return _gemini(model, output_mode=output_mode, max_output_tokens=max_output_tokens,
-                       shots=shots, cache_namespace=cache_namespace)
+                       shots=shots)
     if name in PRESETS:
         return _openai_compat(name, model, output_mode=output_mode,
-                              max_output_tokens=max_output_tokens, shots=shots,
-                              cache_namespace=cache_namespace)
+                              max_output_tokens=max_output_tokens, shots=shots)
     raise SystemExit(f"Fournisseur inconnu : {name}. Choix : gemini, {', '.join(PRESETS)}")
