@@ -26,6 +26,8 @@ def main(argv=None):
     parser.add_argument("--output", choices=["plain", "json"], default="plain")
     parser.add_argument("--max-output-tokens", type=int, default=512)
     parser.add_argument("--shots", type=int, default=0)
+    parser.add_argument("--prompt", choices=["direct", "cot"], default="direct",
+                    help="direct : réponse seule ; cot : raisonnement puis RESULT:")
     args = parser.parse_args(argv)
 
     if args.mode == "whitebox" and not args.target:
@@ -34,6 +36,10 @@ def main(argv=None):
         parser.error("un fichier d'expressions est requis")
     if args.shots < 0:
         parser.error("--shots doit être positif ou nul")
+    if args.prompt == "cot" and args.mode != "whitebox":
+        parser.error("--prompt cot n'est disponible qu'en boîte blanche")
+    if args.prompt == "cot" and args.output != "plain":
+        parser.error("--prompt cot n'accepte que --output plain")
 
     try:
         run_experiment(args)

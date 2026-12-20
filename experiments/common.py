@@ -161,6 +161,8 @@ def _output_path(args):
     name = f"{args.mode}_{stem}"
     if args.mode == "blackbox":
         name += f"_{args.provider}_{args.method}"
+    if args.prompt == "cot":
+        name += "_cot"
     name += f"_vars{variables}_{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     return Path("results/raw") / name
 
@@ -220,6 +222,7 @@ def run_experiment(args):
                     "id": index,
                     "target": target,
                     "provider": tag,
+                    "prompt": args.prompt,
                     "method": args.method,
                 }
             else:
@@ -228,6 +231,7 @@ def run_experiment(args):
                     "target": target,
                     "obfuscated": expression,
                     "provider": tag,
+                    "prompt": args.prompt,
                     "method": "whitebox",
                     "mode": "whitebox",
                 }
@@ -292,6 +296,7 @@ def run_experiment(args):
                             call_and_parse=call_llm,
                             output_mode=args.output,
                             system=system,
+                            prompt_style=args.prompt,
                         )
                     finally:
                         seconds = time.time() - started
