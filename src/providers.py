@@ -44,7 +44,7 @@ def _openai_compat(name, model, output_mode="plain", max_output_tokens=None,
     if not (base and api_key and model):
         raise SystemExit(f"Config incomplète pour {name} : URL, clé ou modèle manquant.")
 
-    client = OpenAI(base_url=base, api_key=api_key, timeout=300)
+    client = OpenAI(base_url=base, api_key=api_key, timeout=1800)
     effective_max_tokens = max_output_tokens if output_mode == "json" else MAX_OUTPUT_TOKENS
     tag = f"{name}|{base}|{model}|max{effective_max_tokens}|output={output_mode}"
     tag += f"|shots={shots}"
