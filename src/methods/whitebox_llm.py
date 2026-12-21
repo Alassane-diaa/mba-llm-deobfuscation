@@ -1,5 +1,3 @@
-RESULT_PREFIX = "RESULT:"
-
 def build_prompt(expression, bits=32, output_mode="plain"):
     prompt = (
         "You are an expert in binary code deobfuscation and mixed "
@@ -37,18 +35,3 @@ def build_prompt_cot(expression, bits=32):
         "Obfuscated expression:\n"
         f"{expression}"
     )
-
-
-def parse_cot(raw):
-    """Retourne (expression ou None, raison). Prend la dernière ligne RESULT: de la réponse."""
-    if not raw or not raw.strip():
-        return None, "réponse vide"
-    results = [line.strip() for line in raw.splitlines()
-               if line.strip().startswith(RESULT_PREFIX)]
-    if not results:
-        return None, "RESULT absent (réponse tronquée ou format non respecté)"
-    expression = results[-1][len(RESULT_PREFIX):].strip().strip("`").strip()
-    if not expression:
-        return None, "RESULT vide"
-    reason = "ok" if len(results) == 1 else f"ok ({len(results)} lignes RESULT, dernière retenue)"
-    return expression, reason
