@@ -11,7 +11,8 @@ def main(argv=None):
         help="fichier d'expressions, une par ligne",
     )
     parser.add_argument("--target", help="fichier des cibles, requis en mode whitebox")
-    parser.add_argument("--mode", choices=["blackbox", "whitebox", "greybox"], default="blackbox")    parser.add_argument("--provider", default="gemini",
+    parser.add_argument("--mode", choices=["blackbox", "whitebox", "greybox"], default="blackbox")    
+    parser.add_argument("--provider", default="gemini",
                         help="gemini | groq | openrouter | ollama | custom")
     parser.add_argument("--model", default=None, help="nom du modèle (sauf gemini : voir .env)")
     parser.add_argument("--method", default="single", choices=["single", "agent"])
