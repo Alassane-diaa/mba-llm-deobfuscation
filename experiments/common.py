@@ -20,6 +20,7 @@ from src.methods.blackbox_llm import (
     parse_candidate,
     select_demo_functions,
 )
+from src.methods import whitebox_methods, greybox_methods
 
 
 def parse_vars(text):
@@ -178,8 +179,6 @@ def run_experiment(args):
         system = build_system(output_mode=args.output)
         provider_shots = args.shots
     else:
-        from src.methods import whitebox_methods
-
         obfuscated_lines = read_expressions(args.file, preserve_empty=True)
         target_lines = read_expressions(args.target, preserve_empty=True)
         if len(obfuscated_lines) != len(target_lines):
@@ -224,6 +223,7 @@ def run_experiment(args):
                     "provider": tag,
                     "prompt": args.prompt,
                     "method": args.method,
+                    "mode": args.mode,
                 }
             else:
                 record = {
@@ -234,6 +234,7 @@ def run_experiment(args):
                     "prompt": args.prompt,
                     "method": "whitebox",
                     "mode": "whitebox",
+                    "mode": args.mode,
                 }
             seconds = 0
             try:
@@ -288,19 +289,26 @@ def run_experiment(args):
                     compile_expr(expression, n, args.bits)
                     started = time.time()
                     try:
-                        candidate, rounds, history, reason = whitebox_methods.run_single(
-                            ask,
-                            expression,
-                            n,
-                            args.bits,
-                            call_and_parse=call_llm,
-                            output_mode=args.output,
-                            system=system,
-                            prompt_style=args.prompt,
-                        )
+                        if args.mode == "greybox":
+                            samples = [
+                                to_env(row, args.bits)
+                                for row in train_inputs(
+                                    n, args.bits, total=args.train,
+                                    seed=target_seed(target, "train"),
+                                )
+                            ]
+                            candidate, rounds, history, reason = greybox_methods.run_greybox(
+                                ask, expression, n, args.bits, samples,
+                                max_calls=args.max_calls, system=system,
+                            )
+                        else:
+                            candidate, rounds, history, reason = whitebox_methods.run_single(
+                                ask, expression, n, args.bits,
+                                call_and_parse=call_llm, output_mode=args.output,
+                                system=system, prompt_style=args.prompt,
+                            )
                     finally:
                         seconds = time.time() - started
-
                 test_rows = test_inputs(
                     n, args.bits, seed=target_seed(target, "test"),
                 )
